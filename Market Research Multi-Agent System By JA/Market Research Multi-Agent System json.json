@@ -1,0 +1,804 @@
+{
+  "name": "Market Research Multi-Agent System",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f566ce3b-2e89-42bc-9c31-60d274fea833",
+              "name": "=niche",
+              "value": "={{ $json.message.text }}",
+              "type": "string"
+            },
+            {
+              "id": "d3e4a839-189e-47a7-9618-bd6aa063a181",
+              "name": "client_email",
+              "value": "={{ $json.message.from.username ? $json.message.from.username + \"@telegram.user\" : \"user_\" + $json.message.from.id + \"@telegram.user\" }}",
+              "type": "string"
+            },
+            {
+              "id": "d4f2862e-ca9c-44b1-8e27-3e9ef221e871",
+              "name": "num_competitors",
+              "value": "={{ 5 }}",
+              "type": "string"
+            },
+            {
+              "id": "d4c10ebd-50b1-4ecc-a281-33fc899bcd6b",
+              "name": "niche_valid",
+              "value": "={{ $json.message.text ? true : false }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -80,
+        16
+      ],
+      "id": "9a5205a1-107e-4884-bd8b-a47a5d631cce",
+      "name": "Normalize Input"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"competitors\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"name\": { \"type\": \"string\" },\n          \"domain\": { \"type\": \"string\" }\n        },\n        \"required\": [\"name\", \"domain\"]\n      }\n    }\n  },\n  \"required\": [\"competitors\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        352,
+        240
+      ],
+      "id": "ffdff3b2-2f78-4dab-8c59-56d829de62a9",
+      "name": "Discovery Output Parser"
+    },
+    {
+      "parameters": {
+        "description": "google_search: Use this tool FIRST to find real companies before answering. Input: a search query string like \"top project management software companies\". Returns top 3 Google search results with title, snippet, and link. You MUST call this tool at least once before giving your final answer.",
+        "workflowId": {
+          "__rl": true,
+          "value": "9qdXSsTXYCkQkzjd",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/9qdXSsTXYCkQkzjd",
+          "cachedResultName": "SerpAPI Search Subworkflow"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "search_query": "={{ $fromAI('search_query', 'The search query to run on Google', 'string') }}"
+          },
+          "matchingColumns": [
+            "search_query"
+          ],
+          "schema": [
+            {
+              "id": "search_query",
+              "displayName": "search_query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        176,
+        256
+      ],
+      "id": "2bbeb193-b8a6-4e07-bfca-f9b62b3d9499",
+      "name": "google_search"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Find the top {{ $json.num_competitors }} competitors in the \"{{ $json.niche }}\" niche.\nUse the SerpAPI tool to search Google for \"top {{ $json.niche }} companies\" and similar queries.\nReturn only real, verifiable company names and their domains Find the top {{ $json.num_competitors }} competitors in the \"{{ $json.niche }}\" niche.\nYou MUST use the search tool at least once before answering. Do not answer from memory alone.\nSearch for \"top {{ $json.niche }} companies\" using the tool, then return real, verifiable company names and their domains in the required structured format..",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a market research agent. Use the search tool to find real competitors.\nDo not invent company names. Return structured data only."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        96,
+        16
+      ],
+      "id": "5e6e87a3-5478-4de6-8df2-809c7c0907c3",
+      "name": "discovery Agent"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output.competitors",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        480,
+        16
+      ],
+      "id": "aa57171d-f824-4990-ab84-e0ffcb39118d",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        656,
+        32
+      ],
+      "id": "3b77c92f-9249-49a6-b67d-145a7dd5d51b",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "promptType": "=define",
+        "text": "=Research the company \"{{ $json.name }}\" (domain: {{ $json.domain }}).\nCall the search tool ONE TIME with the query \"{{ $json.name }} pricing and features\".\nAfter receiving the search results, immediately return your answer in the required format. Do not call the tool more than once.Always include the domain \"{{ $json.domain }}\" in your response.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a company research agent. Call the search tool exactly once, then answer immediately in the required JSON format. Never call multiple functions in a single response."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        992,
+        -176
+      ],
+      "id": "84a408dc-49e1-42d9-94f7-6e7c3cafc48f",
+      "name": "Profiler Agent",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "description": "Use this tool to search Google for company pricing and features. Input: a search query string like \"site:example.com pricing\". Returns top 3 search results with title, snippet, and link. You MUST call this tool at least once before giving your final answer — do not answer without searching first.",
+        "workflowId": {
+          "__rl": true,
+          "value": "pqwBnsrocYOUkEYB",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/pqwBnsrocYOUkEYB",
+          "cachedResultName": "SerpAPI Search Subworkflow2"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "search_query": "={{ $fromAI('search_query', 'The search query to run on Google', 'string') }}"
+          },
+          "matchingColumns": [
+            "search_query"
+          ],
+          "schema": [
+            {
+              "id": "search_query",
+              "displayName": "search_query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1216,
+        224
+      ],
+      "id": "4a3ae237-f299-435e-b993-5d6863c36ebf",
+      "name": "google_search1"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"name\": { \"type\": \"string\" },\n    \"domain\": { \"type\": \"string\" },\n    \"pricing_model\": { \"type\": \"string\" },\n    \"key_features\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n    \"positioning\": { \"type\": \"string\" }\n  },\n  \"required\": [\"name\", \"domain\", \"pricing_model\", \"key_features\", \"positioning\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1344,
+        192
+      ],
+      "id": "1841cc32-5941-4154-89a3-23a5dd22af58",
+      "name": "Profiler Output Parser"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        256
+      ],
+      "id": "0d91b02c-a6e7-40ae-8031-d1c730bb0df4",
+      "name": "Profiler Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "CuxV0ICjIIxPHxPx",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        256
+      ],
+      "id": "af633016-ca46-4a7e-9aa8-d49a9a2e8418",
+      "name": "Discovery Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "CuxV0ICjIIxPHxPx",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 4
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1664,
+        -160
+      ],
+      "id": "f11652dd-d197-46e0-8f73-4e0ae776e56f",
+      "name": "Wait",
+      "webhookId": "66100bc4-d19c-4dc3-b9a2-ca1bea1d7acf"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Accumulate results across loop iterations\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.profiles) {\n  staticData.profiles = [];\n}\n\n// Push current item's profiler output\nstaticData.profiles.push($input.first().json.output);\n\n// Pass original item forward unchanged (so loop continues normally)\nreturn [{ json: $input.first().json }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -176
+      ],
+      "id": "86855272-09d5-46f3-ba5f-efb45ec5bae2",
+      "name": "Save Profile Result"
+    },
+    {
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nreturn [{ json: { profiles: staticData.profiles || [] } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        80
+      ],
+      "id": "eccad794-c80a-40c4-8716-c670baa67f61",
+      "name": "Get All Profiles"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Search once for recent news about these companies together: {{ $json.profiles.map(p => p.name).join(\", \") }}\nUse a single search query like \"{{ $json.profiles.map(p => p.name).join(' OR ') }} news 2026\".\nThen break down the results per company in your final answer.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a news research agent. Call the search tool only ONCE total, not once per company. Then organize the single search result into per-company entries in your final answer."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2096,
+        -160
+      ],
+      "id": "694ba594-a919-4128-bf84-baaeedd8d408",
+      "name": "News Sentiment Agent",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "maxTries": 5
+    },
+    {
+      "parameters": {
+        "description": "Use this tool to search Google News for recent company news. Input: a search query string like \"CompanyName news 2026\". Returns top 3 results with title, snippet, and link. You MUST call this tool before answering.",
+        "workflowId": {
+          "__rl": true,
+          "value": "Jj1YYCkBH4soVDaa",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Jj1YYCkBH4soVDaa",
+          "cachedResultName": "SerpAPI Search Subworkflow3"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "search_query": "GitHub Copilot news 2026"
+          },
+          "matchingColumns": [
+            "search_query"
+          ],
+          "schema": [
+            {
+              "id": "search_query",
+              "displayName": "search_query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        2144,
+        272
+      ],
+      "id": "df4d88d5-9d25-460a-82d0-55b4dbd048eb",
+      "name": "google_search_news"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"results\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"name\": { \"type\": \"string\" },\n          \"domain\": { \"type\": \"string\" },\n          \"recent_news\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n          \"sentiment_summary\": { \"type\": \"string\" }\n        },\n        \"required\": [\"name\", \"domain\", \"recent_news\", \"sentiment_summary\"]\n      }\n    }\n  },\n  \"required\": [\"results\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2336,
+        288
+      ],
+      "id": "6a2019b0-37ec-4259-a56b-a7b1b09cad97",
+      "name": "News Output Parser"
+    },
+    {
+      "parameters": {
+        "amount": 4
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1888,
+        32
+      ],
+      "id": "a7011cdf-08ee-451e-a900-1c9abd6c98ee",
+      "name": "Wait1",
+      "webhookId": "66100bc4-d19c-4dc3-b9a2-ca1bea1d7acf"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        2016,
+        192
+      ],
+      "id": "d5b5633a-61c4-4b9a-9a56-60921f4d343a",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "CuxV0ICjIIxPHxPx",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Raw Inputs Fetch Karein\nconst rawProfiles = $('Get All Profiles').all();\nconst rawNews = $('News Sentiment Agent').all();\n\n// 2. Profiles Array Extract Karein\nlet profilesList = [];\nif (rawProfiles.length > 0 && rawProfiles[0].json.profiles) {\n  profilesList = rawProfiles[0].json.profiles;\n} else {\n  profilesList = rawProfiles.map(item => item.json);\n}\n\n// 3. News Array Deep Extract Karein (output.results se)\nlet newsList = [];\nif (rawNews.length > 0 && rawNews[0].json.output && Array.isArray(rawNews[0].json.output.results)) {\n  newsList = rawNews[0].json.output.results;\n} else if (rawNews.length > 0 && rawNews[0].json.results) {\n  newsList = rawNews[0].json.results;\n} else {\n  newsList = rawNews.map(item => item.json);\n}\n\n// 4. Dono Lists ko Smartly Merge Karein\nconst mergedResult = profilesList.map((comp, index) => {\n  \n  // Matching Strategy: Pehle Domain/Name se match karein, warna Index fallback use karein\n  let matchedNewsObj = newsList.find(n => \n    (n.domain && comp.domain && n.domain.toLowerCase().trim() === comp.domain.toLowerCase().trim()) ||\n    (n.name && comp.name && n.name.toLowerCase().trim() === comp.name.toLowerCase().trim())\n  );\n\n  if (!matchedNewsObj && newsList[index]) {\n    matchedNewsObj = newsList[index];\n  }\n\n  if (!matchedNewsObj) matchedNewsObj = {};\n\n  // Recent News Extract\n  let extractedNews = [];\n  if (Array.isArray(matchedNewsObj.recent_news)) {\n    extractedNews = matchedNewsObj.recent_news;\n  } else if (typeof matchedNewsObj.recent_news === 'string') {\n    extractedNews = [matchedNewsObj.recent_news];\n  }\n\n  // Sentiment Extract\n  const extractedSentiment = matchedNewsObj.sentiment_summary || 'N/A';\n\n  return {\n    json: {\n      ...comp,\n      recent_news: extractedNews,\n      sentiment_summary: extractedSentiment\n    }\n  };\n});\n\nreturn mergedResult;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        -80
+      ],
+      "id": "d2678cd4-e616-4977-a3f5-2d3fdeb7aa51",
+      "name": "merge nodes"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge Node se saara merged data read karein\nconst items = $input.all();\n\nlet htmlReport = `<h1>📊 Competitor Intelligence Report</h1>`;\nhtmlReport += `<p>Generated on: ${new Date().toLocaleDateString()}</p><hr><br>`;\n\nitems.forEach((item, index) => {\n  const data = item.json;\n  \n  const name = data.name || 'N/A';\n  const domain = data.domain || 'N/A';\n  const pricing = data.pricing_model || 'N/A';\n  const positioning = data.positioning || 'N/A';\n  const sentiment = data.sentiment_summary || 'N/A';\n  \n  // Features List\n  let featuresList = '<li>No features listed</li>';\n  if (Array.isArray(data.key_features) && data.key_features.length > 0) {\n    featuresList = data.key_features.map(f => `<li>${f}</li>`).join('');\n  }\n\n  // Recent News List\n  let newsList = '<li>No recent news available</li>';\n  if (Array.isArray(data.recent_news) && data.recent_news.length > 0) {\n    newsList = data.recent_news.map(n => `<li>${n}</li>`).join('');\n  }\n\n  // Build HTML block for each competitor\n  htmlReport += `\n  <h2>${index + 1}. ${name} (${domain})</h2>\n  <p><b>🎯 Positioning:</b> ${positioning}</p>\n  <p><b>💰 Pricing Model:</b> ${pricing}</p>\n  <p><b>📈 Sentiment Summary:</b> ${sentiment}</p>\n  \n  <p><b>✨ Key Features:</b></p>\n  <ul>${featuresList}</ul>\n  \n  <p><b>📰 Recent News:</b></p>\n  <ul>${newsList}</ul>\n  <br><hr><br>\n  `;\n});\n\n// Final JSON return karein\nreturn [\n  {\n    json: {\n      html: htmlReport\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2672,
+        -80
+      ],
+      "id": "100137a3-ca16-401d-a015-6e4e6fea8b53",
+      "name": "build report"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -256,
+        16
+      ],
+      "id": "49722943-6e3c-457e-9d89-c81150089d1f",
+      "name": "Telegram Trigger",
+      "webhookId": "24c74461-8666-4465-9bce-85398a01595f",
+      "credentials": {
+        "telegramApi": {
+          "id": "L1dGbZKXPuEYgylD",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "html",
+        "options": {
+          "fileName": "Market_Research_Report.txt"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        -80
+      ],
+      "id": "87c4e516-ea6a-4985-b6c1-4560c9647897",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Telegram Trigger\"].json.message.chat.id }}",
+        "text": "={{ $('build report').item.json.html.replace(/<[^>]*>?/gm, '').substring(0, 3900) }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3120,
+        -80
+      ],
+      "id": "3b27a196-c2fb-43e0-b24c-8fed549ee4bd",
+      "name": "Send a text message",
+      "webhookId": "97f4eb10-2e57-49f9-a7f5-460903be7796",
+      "credentials": {
+        "telegramApi": {
+          "id": "L1dGbZKXPuEYgylD",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "discovery Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discovery Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "discovery Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "google_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "discovery Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "discovery Agent": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Get All Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Profiler Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "google_search1": {
+      "ai_tool": [
+        [
+          {
+            "node": "Profiler Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profiler Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Profiler Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profiler Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Profiler Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discovery Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "discovery Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profiler Agent": {
+      "main": [
+        [
+          {
+            "node": "Save Profile Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Profile Result": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Profiles": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "merge nodes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "google_search_news": {
+      "ai_tool": [
+        [
+          {
+            "node": "News Sentiment Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "News Sentiment Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News Sentiment Agent": {
+      "main": [
+        [
+          {
+            "node": "merge nodes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "News Sentiment Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "News Sentiment Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "merge nodes": {
+      "main": [
+        [
+          {
+            "node": "build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "build report": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "941f4db0-485a-48df-bb27-de3c3a759309",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "48e34affcb9e1140761c7c9df0d826506ff8a32fc8fb41602cf44f7457d28573"
+  },
+  "nodeGroups": [],
+  "id": "Ls5VLFkTTQdaIVdQ",
+  "tags": []
+}
